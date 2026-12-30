@@ -30,6 +30,9 @@ func (a *App) hdsAllHostsOn(sel hdsSel) bool {
 		var v string
 		artPrefGet(hdsAllHostsPref, &v)
 		s.allHosts = v == "1"
+		if s.allHosts && len(sel.Hosts.Hosts) > 1 {
+			a.hdsAllOneWorkspace(sel.Hosts)
+		}
 	}
 	return s.allHosts && len(sel.Hosts.Hosts) > 1
 }
@@ -37,6 +40,22 @@ func (a *App) hdsAllHostsOn(sel hdsSel) bool {
 func (a *App) hdsSetAllHosts(on bool) {
 	a.hds.allHosts, a.hds.allHostsRead = on, true
 	hdsPrefFlag(hdsAllHostsPref, on)
+	if on && a.hds.reg != nil {
+		a.hdsAllOneWorkspace(a.hds.reg.State())
+	}
+}
+
+// hdsAllOneWorkspace leaves at most one computer with a workspace picked:
+// All computers mixes the computers and New chat starts in the picked
+// workspace, so two picks would leave it guessing which (a pick made in All
+// computers clears the others too, hdsPickProject). The selected computer's
+// pick stands; the others go back to All.
+func (a *App) hdsAllOneWorkspace(hs herdr.HostsState) {
+	for _, h := range hs.Hosts {
+		if h.ID != hs.Selected && a.hdsProject(h.ID) != "" {
+			a.hdsSetProject(h.ID, "")
+		}
+	}
 }
 
 // hdsShowHost leaves All computers for one computer.

@@ -154,6 +154,63 @@ func TestE2EHdsAllHosts(t *testing.T) {
 		}
 	}
 
+	// One workspace is picked for the whole list: picking herdr on Studio
+	// clears the alma picked on This Mac (whose herdr rows come back),
+	// and New studio starts there.
+	findBelow := func(rs []ui.Rect, y float32) (ui.Rect, bool) {
+		for _, r := range rs {
+			if r.Y > y {
+				return r, true
+			}
+		}
+		return ui.Rect{}, false
+	}
+	studioY := func() float32 {
+		r, _ := tt.Find("Studio")
+		return r.Y
+	}
+	herdrCard, ok := findBelow(tt.FindAll("herdr"), studioY())
+	if !ok {
+		t.Fatalf("Studio's herdr card not found: %q", tt.Texts())
+	}
+	tt.ClickAt(herdrCard.X+herdrCard.W/2, herdrCard.Y+herdrCard.H/2)
+	for end := time.Now().Add(5 * time.Second); ; {
+		hdtSettle(p, tt, 200*time.Millisecond)
+		ps := tt.FindAll("Port the store to Go")
+		inStudio := false
+		for _, r := range ps {
+			if r.Y > studioY() {
+				inStudio = true
+			}
+		}
+		if len(tt.FindAll(row)) == 4 && !inStudio {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("herdr picked on Studio left another workspace picked: %q", tt.Texts())
+		}
+	}
+	if a.hdsProject(herdr.LocalHostID) != "" || a.hdsProject("studio") == "" {
+		t.Fatalf("picks: this Mac %q, studio %q; want only Studio's", a.hdsProject(herdr.LocalHostID), a.hdsProject("studio"))
+	}
+	if sel := a.hdsSelected(); sel.Host == nil || sel.Host.ID != "studio" {
+		t.Fatalf("picking Studio's workspace left %v selected; want studio", sel.Host)
+	}
+	allStudio, ok := findBelow(tt.FindAll("All"), studioY())
+	if !ok {
+		t.Fatalf("Studio's All card not found: %q", tt.Texts())
+	}
+	tt.ClickAt(allStudio.X+allStudio.W/2, allStudio.Y+allStudio.H/2)
+	for end := time.Now().Add(5 * time.Second); ; {
+		hdtSettle(p, tt, 200*time.Millisecond)
+		if a.hdsProject("studio") == "" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("Studio's All did not clear its pick: %q", tt.Texts())
+		}
+	}
+
 	// Every computer's pins sit in one Pinned section above the
 	// computers, as on the phone (Discord: oreoft).
 	p.post(func() { a.hdsSetPinned(herdr.LocalHostID, "t5", true); a.hdsSetPinned("studio", "t5", true) })
