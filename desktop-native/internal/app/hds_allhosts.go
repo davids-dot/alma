@@ -20,6 +20,10 @@ const (
 	// A computer's settled chats beyond this fold into "N more", which
 	// shows that computer alone.
 	hdsAllHostsCap = 8
+	// hdsAllNoPick is the bar's selection for a computer whose All is not
+	// the picked one: another computer holds the list's one picked
+	// workspace, so nothing here is marked picked.
+	hdsAllNoPick = "\x00none"
 )
 
 // hdsAllHostsOn reports whether the sidebar lists every computer.
@@ -43,6 +47,24 @@ func (a *App) hdsSetAllHosts(on bool) {
 	if on && a.hds.reg != nil {
 		a.hdsAllOneWorkspace(a.hds.reg.State())
 	}
+}
+
+// hdsAllPicked reports whether any computer has a workspace picked in All
+// computers (hdsAllOneWorkspace keeps it to at most one).
+func (a *App) hdsAllPicked() bool {
+	if a.hds.reg == nil {
+		return false
+	}
+	for _, h := range a.hds.reg.State().Hosts {
+		id := a.hdsProject(h.ID)
+		if id == "" {
+			continue
+		}
+		if st := a.hds.reg.Store(h.ID); st != nil && st.State().Snapshot.FindWorkspace(id) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // hdsAllOneWorkspace leaves at most one computer with a workspace picked:
@@ -312,15 +334,21 @@ func (a *App) hdsAllHost(c *ui.Context, p *theme.Palette, hs hdsSel, rows hdsAll
 
 	// The computer's workspaces, as the single-computer list shows them
 	// (hdsList): All, then each workspace, the chosen one filtering this
-	// computer's rows (picked through hdsPickProject → hdsProjectOf).
+	// computer's rows (picked through hdsPickProject → hdsProjectOf). One
+	// workspace is picked for the whole list: while another computer holds
+	// it, this computer's All is not marked picked (hdsAllNoPick).
 	if len(st.Snapshot.Workspaces) > 1 && !a.hdsTreeOn() {
 		pid := ""
 		if w := a.hdsProjectOf(hs); w != nil {
 			pid = w.ID
 		}
+		bar := pid
+		if pid == "" && a.hdsAllPicked() {
+			bar = hdsAllNoPick
+		}
 		ui.Column(c.Key("wsbar")).Shrink(0).FillWidth().Children(func() {
 			hdsWorkspaceBarHead(c, p)
-			a.hdsWorkspaces(c, p, hs, pid)
+			a.hdsWorkspaces(c, p, hs, bar)
 		})
 	}
 
