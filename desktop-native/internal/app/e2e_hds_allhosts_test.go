@@ -100,6 +100,17 @@ func TestE2EHdsAllHosts(t *testing.T) {
 	if !(local.Y < first.Y && first.Y < studio.Y && studio.Y < last.Y) {
 		t.Fatalf("sections out of order: This Mac %v, row %v, Studio %v, row %v", local.Y, first.Y, studio.Y, last.Y)
 	}
+	// Each computer's chats sit under their workspace's name: the fixture's
+	// w1 ("alma") above its rows, then w2 ("herdr") above its own.
+	ah, hh := tt.FindAll("alma"), tt.FindAll("herdr")
+	if len(ah) != 2 || len(hh) != 2 {
+		t.Fatalf("workspace headings: alma %d, herdr %d; texts: %q", len(ah), len(hh), tt.Texts())
+	}
+	fix, _ := tt.Find("Fix the sidebar toggle")
+	if !(local.Y < ah[0].Y && ah[0].Y < fix.Y && fix.Y < hh[0].Y && hh[0].Y < first.Y) {
+		t.Fatalf("workspace headings out of order: This Mac %v, alma %v, Fix %v, herdr %v, row %v",
+			local.Y, ah[0].Y, fix.Y, hh[0].Y, first.Y)
+	}
 	shot(t, tt, "hds-allhosts")
 
 	// Every computer's pins sit in one Pinned section above the
