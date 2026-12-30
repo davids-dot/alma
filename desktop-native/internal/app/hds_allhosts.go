@@ -89,7 +89,13 @@ func (a *App) hdsAllRowsOf(hs hdsSel, now int64) hdsAllRows {
 		return hdsAllRows{}
 	}
 	act := hs.Activity.State()
-	list := a.hdsConversations(hs, &act, "")
+	// The workspace chosen in this computer's bar (hdsAllHost), as the
+	// single-computer list filters by its own (hdsList): none is all.
+	pid := ""
+	if w := a.hdsProjectOf(hs); w != nil {
+		pid = w.ID
+	}
+	list := a.hdsConversations(hs, &act, pid)
 	_, list = hdsSplitSnoozed(list, now)
 	laterMap := a.hdsLaterTabs(hs.Host.ID)
 	laterRows, list := hdsSplitLater(laterMap, list, now)
@@ -283,6 +289,20 @@ func (a *App) hdsAllHost(c *ui.Context, p *theme.Palette, hs hdsSel, rows hdsAll
 	case len(st.Snapshot.Workspaces) == 0 && !st.Live:
 		note(i18n.T("herdr.empty.connecting", "Connecting…"))
 		return
+	}
+
+	// The computer's workspaces, as the single-computer list shows them
+	// (hdsList): All, then each workspace, the chosen one filtering this
+	// computer's rows (picked through hdsPickProject → hdsProjectOf).
+	if len(st.Snapshot.Workspaces) > 1 && !a.hdsTreeOn() {
+		pid := ""
+		if w := a.hdsProjectOf(hs); w != nil {
+			pid = w.ID
+		}
+		ui.Column(c.Key("wsbar")).Shrink(0).FillWidth().Children(func() {
+			hdsWorkspaceBarHead(c, p)
+			a.hdsWorkspaces(c, p, hs, pid)
+		})
 	}
 
 	list, activeTab := rows.list, rows.activeTab

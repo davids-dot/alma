@@ -100,18 +100,59 @@ func TestE2EHdsAllHosts(t *testing.T) {
 	if !(local.Y < first.Y && first.Y < studio.Y && studio.Y < last.Y) {
 		t.Fatalf("sections out of order: This Mac %v, row %v, Studio %v, row %v", local.Y, first.Y, studio.Y, last.Y)
 	}
-	// Each computer's chats sit under their workspace's name: the fixture's
-	// w1 ("alma") above its rows, then w2 ("herdr") above its own.
+	// Each computer shows its workspaces above its chats: the "Workspaces"
+	// bar (All, alma, herdr as cards), then the chats under their
+	// workspace's heading — the fixture's w1 "alma", w2 "herdr". A card's
+	// label and its text are both found, so two hits a card, one a heading.
+	wsHead := tt.FindAll("Workspaces")
 	ah, hh := tt.FindAll("alma"), tt.FindAll("herdr")
-	if len(ah) != 2 || len(hh) != 2 {
-		t.Fatalf("workspace headings: alma %d, herdr %d; texts: %q", len(ah), len(hh), tt.Texts())
+	if len(wsHead) != 2 || len(ah) != 6 || len(hh) != 6 || len(tt.FindAll("All")) != 4 {
+		t.Fatalf("workspace bar or headings: Workspaces %d, All %d, alma %d, herdr %d; texts: %q",
+			len(wsHead), len(tt.FindAll("All")), len(ah), len(hh), tt.Texts())
 	}
 	fix, _ := tt.Find("Fix the sidebar toggle")
-	if !(local.Y < ah[0].Y && ah[0].Y < fix.Y && fix.Y < hh[0].Y && hh[0].Y < first.Y) {
-		t.Fatalf("workspace headings out of order: This Mac %v, alma %v, Fix %v, herdr %v, row %v",
-			local.Y, ah[0].Y, fix.Y, hh[0].Y, first.Y)
+	if !(local.Y < wsHead[0].Y && wsHead[0].Y < ah[0].Y && ah[0].Y < fix.Y &&
+		ah[2].Y < fix.Y && fix.Y < hh[2].Y && hh[2].Y < first.Y) {
+		t.Fatalf("workspace bar out of order: This Mac %v, Workspaces %v, alma card %v, Fix %v, alma head %v, herdr head %v, row %v",
+			local.Y, wsHead[0].Y, ah[0].Y, fix.Y, ah[2].Y, hh[2].Y, first.Y)
+	}
+	if !(studio.Y < wsHead[1].Y && wsHead[1].Y < ah[3].Y && ah[3].Y < ah[5].Y && ah[5].Y < last.Y) {
+		t.Fatalf("Studio's workspace bar out of order: Studio %v, Workspaces %v, alma card %v, alma head %v, row %v",
+			studio.Y, wsHead[1].Y, ah[3].Y, ah[5].Y, last.Y)
 	}
 	shot(t, tt, "hds-allhosts")
+
+	// A workspace card filters its computer's chats to that workspace;
+	// All brings every workspace back, as in the single-computer list.
+	tt.ClickAt(ah[0].X+ah[0].W/2, ah[0].Y+ah[0].H/2)
+	for end := time.Now().Add(5 * time.Second); ; {
+		hdtSettle(p, tt, 200*time.Millisecond)
+		rs := tt.FindAll(row)
+		left := len(rs)
+		for _, r := range rs {
+			if r.Y < studio.Y {
+				left = 0
+			}
+		}
+		if left > 0 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("alma picked on This Mac left its other workspace's rows: %q", tt.Texts())
+		}
+	}
+	shot(t, tt, "hds-allhosts-ws")
+	alls := tt.FindAll("All")
+	tt.ClickAt(alls[0].X+alls[0].W/2, alls[0].Y+alls[0].H/2)
+	for end := time.Now().Add(5 * time.Second); ; {
+		hdtSettle(p, tt, 200*time.Millisecond)
+		if len(tt.FindAll(row)) == 4 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("All did not bring back every workspace's rows: %q", tt.Texts())
+		}
+	}
 
 	// Every computer's pins sit in one Pinned section above the
 	// computers, as on the phone (Discord: oreoft).
