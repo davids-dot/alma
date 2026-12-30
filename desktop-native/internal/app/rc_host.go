@@ -138,7 +138,7 @@ func (a *App) rcRoot() *App {
 // chat on the Alma side, else a.
 func (a *App) rcFront() *App {
 	r := a.rcRoot()
-	if r.rc.sel == "" || r.hdsOn() {
+	if r.rc.sel == "" || r.rc.sel == rcAllHosts || r.hdsOn() {
 		return r
 	}
 	if k := r.rcKid(r.rc.sel); k != nil {
@@ -225,6 +225,14 @@ func (a *App) rcPick(id string, stay bool) {
 	}
 	r.rc.menu = false
 	r.rc.stay = stay
+	if r.all.openThread != "" && r.all.openHost != id {
+		r.all.openHost, r.all.openThread = "", "" // a chat picked in All computers is not this pick's
+	}
+	if id == rcAllHosts { // All computers: this computer's chat stays front (rc_all.go)
+		r.rc.pending = ""
+		r.rcCommit(id)
+		return
+	}
 	if id == "" && r.gd1IsClientOnly() {
 		// Client-only has no chat of its own: this computer's is Run
 		// Alma locally (gd1_launch.go), as the Hosts menu offers.
@@ -273,7 +281,8 @@ func (a *App) rcCommit(id string) {
 		artPrefSet(rcSelectedKey, id)
 	}
 	// One computer for the window: Herdr shows the one Alma does (unless opted out).
-	if r.rcSyncHostOn() {
+	// All computers is no Herdr pick: Herdr stays on the computer it shows.
+	if id != rcAllHosts && r.rcSyncHostOn() {
 		hid := id
 		if hid == "" {
 			hid = herdr.LocalHostID
@@ -291,6 +300,15 @@ func (a *App) rcCommit(id string) {
 	r.rc.stay = false
 	if r.win != nil {
 		r.win.Invalidate()
+	}
+	// A chat picked in All computers opens now on the computer just shown.
+	if tid := r.all.openThread; tid != "" && r.all.openHost == id {
+		r.all.openHost, r.all.openThread = "", ""
+		if id == "" {
+			r.openThread(tid)
+		} else if k := r.rcKid(id); k != nil {
+			k.openThread(tid)
+		}
 	}
 }
 
@@ -420,8 +438,15 @@ func (a *App) rcSync() {
 			a.rcForget(id)
 		}
 	}
-	if a.rc.sel != "" && a.rcHost(a.rc.sel) == nil {
+	if a.rc.sel != "" && a.rc.sel != rcAllHosts && a.rcHost(a.rc.sel) == nil {
 		a.rc.sel = ""
+	}
+	if a.rc.sel == rcAllHosts {
+		if len(st.Hosts) < 2 { // the other computers are gone: one computer again
+			a.rcCommit("")
+		} else {
+			a.rcAllFrame() // rc_all.go: their chats up and their sidebars running
+		}
 	}
 }
 
@@ -430,6 +455,9 @@ func (a *App) rcSync() {
 func (a *App) rcAlign(st herdr.HostsState) {
 	if !a.rcSyncHostOn() {
 		return
+	}
+	if a.rc.sel == rcAllHosts {
+		return // All computers is no one computer to turn Herdr to
 	}
 	alma := a.rc.sel
 	if alma == "" {
@@ -612,9 +640,13 @@ func (a *App) rcHostBar(c *ui.Context, p *theme.Palette, top float32) {
 	if front.rc.parent != nil {
 		cur = front.rcHost(front.rc.host)
 	}
+	name := hdsHostName(cur)
+	if r.rc.sel == rcAllHosts { // All computers: no one computer's name (rc_all.go)
+		name = rcAllTitle()
+	}
 	ui.Row(c.Key("rc-head")).Shrink(0).Height(28).Margin(top, 8, 4, 8).Gap(2).AlignItems(ui.Center).Children(func() {
 		b := ui.ButtonBase(c.Key("rc-host")).Height(28).MinWidth(0).Shrink(1).Gap(4).Radius(6).Padding(0, 8).AlignItems(ui.Center).
-			Label(hdsHostName(cur))
+			Label(name)
 		if look := hdsLookOf(cur); look != nil && look.text != "" {
 			szTitleTip(c, p, b, look.text)
 		}
@@ -625,7 +657,7 @@ func (a *App) rcHostBar(c *ui.Context, p *theme.Palette, top float32) {
 		b.Children(func() {
 			hdsHeadRouteIcon(c, p, cur)
 			// Herdr's head's look (hdsHeader): the same row on both sides.
-			ui.Text(c, hdsHostName(cur)).FontSize(w3Num(mgText, 13.5)).FontWeight(int(w3Num(500, 600))).LineHeight(18.9 / 13.5).TextColor(p.Foreground).
+			ui.Text(c, name).FontSize(w3Num(mgText, 13.5)).FontWeight(int(w3Num(500, 600))).LineHeight(18.9 / 13.5).TextColor(p.Foreground).
 				MinWidth(0).Shrink(1).MaxLines(1).Ellipsis("…")
 			if r.rc.pending != "" {
 				g5Spinner(c, 12, p.Foreground.Alpha(0.45)).Shrink(0)
@@ -658,6 +690,29 @@ func (a *App) rcHostMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, st 
 	r := a.rcRoot()
 	hdsPopover(c, p, anchor, &r.rc.menu, &r.rc.pres, 208, false, func() {
 		hdsSection(c, p, i18n.T("herdr.host.computers", "Computers"), 4.875)
+		all := r.rc.sel == rcAllHosts
+		if len(st.Hosts) > 1 { // All computers: every computer's chats, a section each (rc_all.go)
+			b := ui.ButtonBase(c.Key("rc-host-all")).FillWidth().MinHeight(26).Padding(3.25, 6.5).Gap(6.5).Radius(radiusSm).AlignItems(ui.Center).
+				Label(rcAllTitle())
+			if b.Hovered() {
+				b.Background(p.Muted)
+			}
+			b.Children(func() {
+				dot := ui.Box(c).Size(4.875, 4.875).Shrink(0).Radius(4)
+				if all {
+					dot.Background(p.Foreground)
+				}
+				ui.Text(c, rcAllTitle()).Grow(1).Shrink(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).TextAlign(ui.Start).MaxLines(1).Ellipsis("…")
+				if n := r.rcUnread(rcAllHosts); n > 0 {
+					ui.Text(c, strconv.Itoa(n)).Padding(0, 4.875).Radius(5).Background(p.Muted).FontSize(11).FontWeight(500).
+						FontFeatures("tnum").TextColor(p.Foreground).NoWrap()
+				}
+			})
+			if b.Clicked() && r.rc.menu {
+				r.updRestoreUserNav()
+				r.rcSelect(rcAllHosts)
+			}
+		}
 		var away []string
 		remote := false
 		sel := r.rc.sel
@@ -721,6 +776,9 @@ func (a *App) rcHostMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, st 
 // chat was opened know theirs).
 func (a *App) rcUnread(id string) int {
 	r := a.rcRoot()
+	if id == rcAllHosts {
+		return r.rcAllUnreadTotal()
+	}
 	if id == herdr.LocalHostID {
 		return r.hdsAlmaUnread()
 	}

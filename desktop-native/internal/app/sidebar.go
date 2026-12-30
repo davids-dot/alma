@@ -23,6 +23,15 @@ func (a *App) sidebar(c *ui.Context, p *theme.Palette, op float32) {
 		a.rcRoot().hdsSidebar(c, p, op)
 		return
 	}
+	if a.rcAllOn() { // All computers: a section each, its projects inside (rc_all.go)
+		a.sbAllCard(c, p, op)
+		if a.sidebarShown {
+			a.hdsMergeOverlays(c, p)
+		} else {
+			a.hdsDialogsAlone(c, p)
+		}
+		return
+	}
 	switch a.sidebarMode {
 	case "project":
 		a.sbProjectCard(c, p, op)
