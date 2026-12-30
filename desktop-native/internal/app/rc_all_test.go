@@ -145,6 +145,13 @@ func TestRcAllPickerEntry(t *testing.T) {
 	}
 	tt.ClickAt(bar.X+bar.W/2, bar.Y+bar.H/2)
 	rcAllFrame(tt)
+	if tt.HasText("2.100") || !tt.HasText("Studio") {
+		t.Fatalf("the picker lists the computers wrong: %v", tt.Texts())
+	}
+	for i := 0; i < 30; i++ { // the popover's entrance
+		tt.Advance(16 * time.Millisecond)
+	}
+	rcAllShot(t, tt, "rc-all-picker-menu")
 	all, ok := tt.Find("All computers")
 	if !ok {
 		t.Fatalf("the picker has no All computers: %v", tt.Texts())
